@@ -297,7 +297,7 @@ async function execute(a, btn) {
 // ---------- agenda
 function eventsFrom(payload) {
   const arr = payload?.events || payload?.items || (Array.isArray(payload) ? payload : []);
-  return arr.map((e) => ({ title: e.summary || e.title || '(ללא כותרת)', start: new Date(e.start?.dateTime || e.startTime || e.start?.date || e.start), end: new Date(e.end?.dateTime || e.endTime || e.end?.date || e.end), who: (e.attendees || []).map((x) => x.displayName || x.email).filter(Boolean).slice(0, 4).join(', '), where: e.location || '' }))
+  return arr.map((e) => ({ title: e.summary || e.title || '(ללא כותרת)', start: new Date(e.start?.dateTime || e.startTime || e.start?.date || e.start), end: new Date(e.end?.dateTime || e.endTime || e.end?.date || e.end), who: (e.attendees || []).filter((x) => !x.self).map((x) => x.displayName || x.email).filter(Boolean).slice(0, 4).join(', '), where: e.location || '' }))
     .filter((e) => !isNaN(e.start)).sort((a, b) => a.start - b.start);
 }
 function renderAgenda(events) {
@@ -353,7 +353,7 @@ function rules(channel) {
 }
 function renderChannels() {
   const box = $('channels'); box.replaceChildren();
-  const names = S.channels.length ? S.channels.map((c) => c.name) : ['עבודה', 'בית', 'נסיעות', 'קניות'];
+  const names = S.channels.length ? [...S.channels].sort((a, b) => (a.order || 0) - (b.order || 0)).map((c) => c.name) : ['עבודה', 'בית', 'נסיעות', 'קניות'];
   names.forEach((n) => { const b = el('button', null, n); b.setAttribute('aria-pressed', String(n === S.channel)); b.onclick = () => { S.channel = n; renderChannels(); renderLog(); }; box.append(b); });
 }
 function renderLog(liveText) {
