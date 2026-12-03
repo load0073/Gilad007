@@ -208,7 +208,7 @@ function renderBrief(b, box) {
     (s.items || []).forEach((it) => {
       const li = el('li', null, typeof it === 'string' ? it : it.text || '');
       const u = L.safeUrl(it && it.url);
-      if (it && it.source) { li.append(' '); const src = u ? el('a', 'src', '(' + it.source + ')') : el('span', 'src', '(' + it.source + ')'); if (u) { src.href = u; src.target = '_blank'; } li.append(src); }
+      if (it && it.source) { li.append(' '); const src = u ? el('a', 'src', '(' + it.source + ')') : el('span', 'src', '(' + it.source + ')'); if (u) { src.href = u; src.target = '_blank'; src.rel = 'noopener'; } li.append(src); }
       ul.append(li);
     });
     sec.append(ul); box.append(sec);
@@ -231,7 +231,7 @@ function renderTasks() {
       cb.onchange = () => S.db.doc('tasks/' + t.id).update({ status: cb.checked ? 'done' : 'open' }).catch(() => { cb.checked = !cb.checked; });
       const body = el('span', null, t.title || '');
       if (t.due) body.append(el('div', 'src', 'עד ' + t.due));
-      const u = L.safeUrl(t.url); if (u) { const a = el('a', 'src', t.source || 'מקור'); a.href = u; a.target = '_blank'; body.append(' ', a); }
+      const u = L.safeUrl(t.url); if (u) { const a = el('a', 'src', t.source || 'מקור'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; body.append(' ', a); }
       r.append(cb, body); box.append(r);
     });
   };
@@ -254,7 +254,8 @@ function renderApprovals() {
     if (a.status === 'pending') {
       const row = el('div', 'row');
       const ok = el('button', 'pri', 'אשר ובצע'); ok.onclick = () => execute(a, ok);
-      const ed = el('button', null, 'ערוך'); ed.onclick = () => editParams(a, c, pre);
+      ok.disabled = RUNNING.has(a.id);
+      const ed = el('button', null, 'ערוך'); ed.onclick = () => { ok.disabled = true; ed.disabled = true; editParams(a, c, pre); };
       const no = el('button', 'warn', 'דחה'); no.onclick = () => S.db.doc('approvals/' + a.id).update({ status: 'rejected' });
       row.append(ok, ed, no); c.append(row);
     }
@@ -265,13 +266,25 @@ function renderApprovals() {
 function editParams(a, card, pre) {
   const ta = el('textarea'); ta.dir = 'ltr'; ta.rows = 8; ta.value = JSON.stringify(a.params, null, 2);
   const save = el('button', 'pri', 'שמור שינוי'); const msg = el('span', 'muted small');
-  save.onclick = async () => { try { await S.db.doc('approvals/' + a.id).update({ params: JSON.parse(ta.value) }); } catch { msg.textContent = 'JSON לא תקין'; } };
+  save.onclick = async () => {
+    let p; try { p = JSON.parse(ta.value); } catch { p = null; }
+    if (!L.isPlainParams(p)) { msg.textContent = 'JSON לא תקין'; return; }
+    try { const cur = await S.db.doc('approvals/' + a.id).get(); if (cur.data()?.status !== 'pending') { msg.textContent = 'הפעולה כבר לא ממתינה.'; return; } await S.db.doc('approvals/' + a.id).update({ params: p }); } catch { msg.textContent = 'השמירה נכשלה.'; }
+  };
   pre.replaceWith(ta); card.append(save, msg);
 }
+const RUNNING = new Set();
 async function execute(a, btn) {
-  btn.disabled = true;
+  if (!L.canExecute(a, RUNNING)) return;
+  RUNNING.add(a.id); btn.disabled = true;
   const ref = S.db.doc('approvals/' + a.id);
-  await ref.update({ status: 'running' });
+  try {
+    const cur = await ref.get();
+    if (cur.data()?.status !== 'pending') return;
+    if (a.type === 'submit_booking' && !(S.browser && S.sample)) { alertNote('אישור הזמנה אפשרי רק כשהעמוד פתוח באפליקציית Claude למחשב. הפעולה נשארה ממתינה.'); return; }
+    if (a.type === 'submit_booking' && SHOP_BUSY) { alertNote('הסוכן עדיין עובד בלשונית הקניות. נסה שוב בעוד רגע.'); return; }
+    await ref.update({ status: 'running' });
+  } catch { RUNNING.delete(a.id); btn.disabled = false; return; }
   try {
     if (a.type === 'remember_fact') {
       await S.db.collection('profile').add({ text: String(a.params.fact || a.summary), at: Date.now() });
@@ -280,7 +293,9 @@ async function execute(a, btn) {
     if (a.type === 'submit_booking') {
       show('shop'); location.hash = 'shop';
       await ref.update({ status: 'done', result: 'אושר. הסוכן ממשיך בלשונית הקניות.' });
-      return runShop('המשתמש אישר: ' + (a.summary || '') + '. בצע עכשיו את הלחיצה הסופית בלבד, אלא אם יש בה תשלום — אז עצור ובקש מהמשתמש לשלם בעצמו.');
+      const ctx = a.params || {};
+      return runShop(`המשתמש אישר את ההזמנה: ${ctx.summary || a.summary || ''}. אתר: ${ctx.url || 'לא צוין'}. פרטים: ${ctx.details || ''}.
+קודם ודא בדף (get_page_text) שהפרטים בדף תואמים בדיוק למה שאושר. אם לא — עצור ודווח. אם כן, בצע רק את הלחיצה הסופית, אלא אם יש בה תשלום — אז עצור ובקש מהמשתמש לשלם בעצמו.`);
     }
     const [server, tool] = L.ACTIONS[a.type]?.tool || [];
     if (!server || !S.mcp) throw { code: 'not_in_manifest' };
@@ -290,9 +305,10 @@ async function execute(a, btn) {
   } catch (e) {
     const kind = L.classifyWriteError(e?.code);
     const server = L.ACTIONS[a.type]?.tool?.[0] || '';
-    await ref.update({ status: kind, result: kind === 'unknown' ? `לא ידוע אם בוצע. בדוק ב-${server} לפני שתנסה שוב.` : mcpMsg(e, server) + (e?.code === 'tool_error' ? ' ' + String(e.message || '').slice(0, 200) : '') });
-  }
+    await ref.update({ status: kind, result: kind === 'unknown' ? `לא ידוע אם בוצע. בדוק ב-${server || 'המערכת'} לפני שתנסה שוב.` : mcpMsg(e, server) + (e?.code === 'tool_error' ? ' ' + String(e.message || '').slice(0, 200) : '') }).catch(() => {});
+  } finally { RUNNING.delete(a.id); }
 }
+function alertNote(text) { const n = el('div', 'note err', text); $('apprList').prepend(n); setTimeout(() => n.remove(), 8000); }
 
 // ---------- agenda
 function eventsFrom(payload) {
@@ -387,15 +403,16 @@ $('stopBtn').onclick = () => S.ctl?.abort();
 const BROWSER = 'host:claude_browser';
 const BROWSER_TOOLS = ['navigate', 'read_page', 'get_page_text', 'find', 'computer', 'form_input'];
 let shopTurns = [];
+let SHOP_BUSY = false;
 async function runShop(text) {
-  if (!S.browser) return;
-  $('shopBtn').disabled = true; const log = $('shopLog');
+  if (!S.browser || SHOP_BUSY) return;
+  SHOP_BUSY = true; $('shopBtn').disabled = true; const log = $('shopLog');
   shopTurns.push({ role: 'user', content: text }); log.append(el('div', 'msg user', text)); const live = el('div', 'msg assistant', 'עובד…'); log.append(live);
   const p = S.profile || {};
   const tools = [
     { name: 'browser', description: 'הפעלת כלי בדפדפן של אפליקציית Claude. tool אחד מ: ' + BROWSER_TOOLS.join(', ') + '. input לפי הכלי (navigate:{url}, get_page_text:{}, find:{query}, form_input:{...}, computer:{action,...}).', inputSchema: { type: 'object', properties: { tool: { type: 'string' }, input: { type: 'object' } }, required: ['tool'] },
       execute: async (i, c) => { if (!BROWSER_TOOLS.includes(i.tool)) throw new Error('כלי לא מותר'); try { const r = await S.mcp.callTool(BROWSER, i.tool, i.input || {}, { signal: c.signal }); return JSON.stringify(r.payload ?? r.content).slice(0, 30000); } catch (e) { throw new Error(e.code === 'cancelled' ? 'המשתמש דחה את הפעולה בדפדפן' : mcpMsg(e, 'הדפדפן')); } } },
-    { name: 'propose_booking', description: 'לפני כל לחיצה סופית שמחייבת את המשתמש (הזמן/קבע/שלח הזמנה). summary: מה, איפה, מתי, מחיר.', inputSchema: { type: 'object', properties: { summary: { type: 'string' } }, required: ['summary'] }, execute: async (i) => { await S.db.collection('approvals').add(L.makeApproval('submit_booking', { summary: String(i.summary) }, i.summary, 'קניות')); return 'נשלח לאישור. עצור עכשיו וחכה.'; } },
+    { name: 'propose_booking', description: 'לפני כל לחיצה סופית שמחייבת את המשתמש (הזמן/קבע/שלח הזמנה). summary: מה, איפה, מתי, מחיר. url: כתובת הדף הנוכחי. details: כל הפרטים שמולאו בטופס.', inputSchema: { type: 'object', properties: { summary: { type: 'string' }, url: { type: 'string' }, details: { type: 'string' } }, required: ['summary', 'url'] }, execute: async (i) => { await S.db.collection('approvals').add(L.makeApproval('submit_booking', { summary: String(i.summary), url: String(i.url || ''), details: String(i.details || '') }, i.summary, 'קניות')); return 'נשלח לאישור. עצור עכשיו וחכה.'; } },
   ];
   const sys = `אתה סוכן קניות והזמנות. עברית, תמציתי.
 פרטי המשתמש למילוי: שם ${p.name || '(לא הוזן)'}, טלפון ${p.phone || '(לא הוזן)'}, כתובת ${p.address || '(לא הוזנה)'}. אתרים מועדפים: ${(S.settings.shops || []).join(', ') || 'אין'}.
@@ -407,7 +424,7 @@ async function runShop(text) {
     const { text: out } = await S.sample([{ role: 'user', content: sys }, ...shopTurns.slice(-12)], { tools, onText: ({ text: t }) => { live.textContent = t; } });
     shopTurns.push({ role: 'assistant', content: out }); live.textContent = out;
   } catch (e) { live.textContent = e.text || SAMPLE_COPY[e.code] || 'נקטע. נסה שוב.'; shopTurns.pop(); }
-  finally { $('shopBtn').disabled = false; }
+  finally { SHOP_BUSY = false; $('shopBtn').disabled = false; }
 }
 $('shopForm').addEventListener('submit', (e) => { e.preventDefault(); const t = $('shopAsk').value.trim(); if (t) { $('shopAsk').value = ''; runShop(t); } });
 

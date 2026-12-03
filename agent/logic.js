@@ -47,14 +47,23 @@
     return { type, params: params || {}, summary: String(summary || ''), channel: channel || 'ראשי', status: 'pending', createdAt: Date.now() };
   }
 
+  /** 'failed' only for codes that fail before the write reaches the service; anything else may have run. */
+  const FAILS_BEFORE_WRITE = ['needs_reauth', 'server_not_connected', 'not_in_manifest', 'approval_required', 'blocked_by_policy', 'tool_error', 'selection_required', 'server_not_found', 'bad_request', 'not_granted', 'capability_disabled'];
   function classifyWriteError(code) {
-    if (code === 'server_unavailable' || code === 'upstream_error' || code === 'cancelled') return 'unknown';
-    return 'failed';
+    return FAILS_BEFORE_WRITE.includes(code) ? 'failed' : 'unknown';
+  }
+
+  function canExecute(approval, running) {
+    return !!approval && approval.status === 'pending' && !running.has(approval.id);
+  }
+
+  function isPlainParams(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
   }
 
   function safeUrl(u) {
     return typeof u === 'string' && u.startsWith('https://') ? u : null;
   }
 
-  return { ACTIONS, requiresApproval, isActiveTime, jerusalemParts, makeApproval, classifyWriteError, safeUrl };
+  return { ACTIONS, requiresApproval, isActiveTime, jerusalemParts, makeApproval, classifyWriteError, canExecute, isPlainParams, safeUrl };
 });

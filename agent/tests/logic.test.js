@@ -56,3 +56,22 @@ test('ACTIONS map tool targets', () => {
   assert.deepStrictEqual(L.ACTIONS.send_mail.tool, ['Gmail', 'send_message']);
   assert.deepStrictEqual(L.ACTIONS.create_event.tool, ['Google Calendar', 'create_event']);
 });
+
+test('classifyWriteError: unrecognised errors are unknown (may have run)', () => {
+  assert.strictEqual(L.classifyWriteError(undefined), 'unknown');
+  assert.strictEqual(L.classifyWriteError('timeout'), 'unknown');
+  assert.strictEqual(L.classifyWriteError('approval_required'), 'failed');
+});
+
+test('canExecute: only pending and not already running', () => {
+  const running = new Set(['a1']);
+  assert.strictEqual(L.canExecute({ id: 'a1', status: 'pending' }, running), false);
+  assert.strictEqual(L.canExecute({ id: 'a2', status: 'running' }, running), false);
+  assert.strictEqual(L.canExecute({ id: 'a2', status: 'pending' }, running), true);
+});
+
+test('isPlainParams', () => {
+  assert.strictEqual(L.isPlainParams({ a: 1 }), true);
+  assert.strictEqual(L.isPlainParams(null), false);
+  assert.strictEqual(L.isPlainParams([1]), false);
+});
