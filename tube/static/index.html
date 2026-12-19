@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0f12">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="icon" href="/icon.svg">
+<title>TubeLite</title>
+<style>
+:root{--bg:#0f0f12;--card:#1a1a20;--line:#2a2a33;--txt:#ececf1;--mut:#9a9aa8;--acc:#4f8cff;--r:12px}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:10px 16px;background:rgba(15,15,18,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:19px;white-space:nowrap}.logo b{color:var(--acc)}
+form{flex:1;display:flex;max-width:640px;margin-inline:auto}
+form input{flex:1;min-width:0;background:#000;border:1px solid var(--line);color:var(--txt);border-radius:999px 0 0 999px;padding:9px 16px;font:inherit;border-inline-end:0}
+[dir=rtl] form input{border-radius:0 999px 999px 0}
+form button{border-radius:999px 0 0 999px;padding:9px 18px}
+[dir=ltr] form button{border-radius:0 999px 999px 0}
+main{padding:16px;max-width:1500px;margin:0 auto}
+h2{font-size:17px;margin:22px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px 14px}
+.card{display:block;cursor:pointer}
+.th{position:relative;aspect-ratio:16/9;border-radius:var(--r);overflow:hidden;background:var(--card)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.dur{position:absolute;bottom:6px;left:6px;background:rgba(0,0,0,.8);font-size:12px;padding:1px 6px;border-radius:5px;direction:ltr}
+.prog{position:absolute;bottom:0;left:0;right:0;height:3px;background:rgba(255,255,255,.2)}.prog i{display:block;height:100%;background:var(--acc)}
+.ti{font-weight:600;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{color:var(--mut);font-size:13px}
+.meta a:hover{color:var(--txt)}
+.empty{color:var(--mut);padding:30px 0;text-align:center}
+.watch{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px}
+@media(max-width:1000px){.watch{grid-template-columns:1fr}}
+.player{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9}
+.player video,.player iframe{width:100%;height:100%;display:block;border:0;background:#000}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.bar select{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:999px;padding:7px 10px;font:inherit}
+.vt{font-size:19px;font-weight:700;margin:12px 0 4px}
+.desc{background:var(--card);border-radius:var(--r);padding:12px 14px;white-space:pre-wrap;word-break:break-word;font-size:14px;max-height:120px;overflow:hidden;cursor:pointer}
+.desc.open{max-height:none}
+.chap{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.chap button{font-size:13px;padding:4px 10px}
+.side .card{display:grid;grid-template-columns:160px 1fr;gap:10px;margin-bottom:12px}.side .ti{margin-top:0;font-size:14px}
+.note{background:#2a2312;border:1px solid #5a4a1a;color:#f1d58a;border-radius:var(--r);padding:8px 12px;font-size:13px;margin-top:8px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;border:1px solid var(--line);padding:8px 16px;border-radius:999px;font-size:14px;z-index:9;opacity:0;transition:.2s;pointer-events:none}.toast.show{opacity:1}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;margin:40px auto}@keyframes s{to{transform:rotate(360deg)}}
+.ltr{direction:ltr;unicode-bidi:isolate}
+</style>
+</head>
+<body>
+<header>
+  <a class="logo" href="/" data-nav>Tube<b>Lite</b></a>
+  <form id="sf"><input id="q" type="search" placeholder="חיפוש…" autocomplete="off" enterkeyhint="search"><button>🔍</button></form>
+</header>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<audio id="aud" preload="auto"></audio>
+
+<script>
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get:(k,d)=>{try{return JSON.parse(localStorage.getItem('tl_'+k))??d}catch{return d}},
+  set:(k,v)=>localStorage.setItem('tl_'+k,JSON.stringify(v))
+};
+const api = async (p) => { const r = await fetch(p); const j = await r.json(); if (!r.ok) throw new Error(j.error||r.status); return j; };
+const toast = m => { const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('show'),1800); };
+const fmtDur = s => { if(!s&&s!==0) return ''; s=Math.round(s); const h=s/3600|0,m=(s%3600)/60|0,x=s%60; return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0'); };
+const fmtNum = n => n==null?'':n>=1e6?(n/1e6).toFixed(1).replace(/\.0$/,'')+'M':n>=1e3?Math.round(n/1e3)+'K':n;
+const ago = d => { if(!d) return ''; const t=(Date.now()-new Date(d))/864e5; return t<1?'היום':t<2?'אתמול':t<30?`לפני ${t|0} ימים`:t<365?`לפני ${t/30|0} חודשים`:`לפני ${t/365|0} שנים`; };
+
+// ---- local data: subscriptions, history, positions (stays in this browser only)
+const subs = () => store.get('subs', []);            // [{id,name}]
+const isSub = id => subs().some(s=>s.id===id);
+function toggleSub(id, name){ let s=subs(); s = isSub(id)? s.filter(x=>x.id!==id) : [...s,{id,name}]; store.set('subs',s); toast(isSub(id)?'נרשמת לערוץ':'הוסר מהמנויים'); }
+const pos = () => store.get('pos', {});
+function savePos(id,t,d){ const p=pos(); if(d && (t<10 || d-t<15)) delete p[id]; else p[id]={t,d}; store.set('pos',p); }
+function addHist(v){ let h=store.get('hist',[]).filter(x=>x.id!==v.id); h.unshift({id:v.id,title:v.title,channel:v.channel,channelId:v.channelId,duration:v.duration,thumb:v.thumb}); store.set('hist',h.slice(0,200)); }
+
+function card(v){
+  const p = pos()[v.id], pct = p&&p.d ? Math.min(100, p.t/p.d*100) : 0;
+  return `<a class="card" href="/watch?v=${v.id}" data-nav data-pf="${v.id}">
+    <div class="th"><img loading="lazy" src="${esc(v.thumb)}" alt="">${v.duration?`<span class="dur">${fmtDur(v.duration)}</span>`:''}${pct?`<div class="prog"><i style="width:${pct}%"></i></div>`:''}</div>
+    <div><div class="ti" dir="auto">${esc(v.title)}</div>
+    <div class="meta">${v.channelId?`<span data-ch="${v.channelId}">${esc(v.channel)}</span>`:esc(v.channel||'')}${v.views!=null?` · ${fmtNum(v.views)} צפיות`:''}${v.published?` · ${ago(v.published)}`:''}</div></div></a>`;
+}
+const grid = (list, emptyMsg) => list.length ? `<div class="grid">${list.map(card).join('')}</div>` : `<div class="empty">${emptyMsg}</div>`;
+const spinner = () => app.innerHTML = '<div class="spin"></div>';
+
+// ---- router
+function go(url, push=true){ if(push) history.pushState(null,'',url); route(); }
+window.onpopstate = route;
+document.addEventListener('click', e => {
+  const ch = e.target.closest('[data-ch]'); if (ch){ e.preventDefault(); return go('/channel?id='+ch.dataset.ch); }
+  const a = e.target.closest('a[data-nav]'); if (a && !e.ctrlKey && !e.metaKey){ e.preventDefault(); go(a.getAttribute('href')); }
+});
+// prefetch stream info when user hovers / touches a card -> near-instant start
+let pfDone = new Set();
+const prefetch = e => { const c=e.target.closest?.('[data-pf]'); if(c && !pfDone.has(c.dataset.pf)){ pfDone.add(c.dataset.pf); fetch('/api/prefetch?id='+c.dataset.pf); } };
+document.addEventListener('mouseover', prefetch, {passive:true});
+document.addEventListener('touchstart', prefetch, {passive:true});
+
+$('#sf').onsubmit = e => { e.preventDefault(); const q=$('#q').value.trim(); if(!q) return;
+  const m = q.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/); go(m ? '/watch?v='+m[1] : '/search?q='+encodeURIComponent(q)); };
+
+function route(){
+  stopPlayer();
+  const u = new URL(location.href);
+  if (u.pathname==='/watch') return watch(u.searchParams.get('v'), +u.searchParams.get('t')||0);
+  if (u.pathname==='/search') return doSearch(u.searchParams.get('q')||'');
+  if (u.pathname==='/channel') return showChannel(u.searchParams.get('id'));
+  home();
+}
+
+async function home(){
+  document.title='TubeLite';
+  const s = subs(), h = store.get('hist',[]), p = pos();
+  const cont = h.filter(v=>p[v.id]).slice(0,8);
+  app.innerHTML = `${cont.length?`<h2>המשך צפייה</h2>${grid(cont)}`:''}
+    <h2>מהמנויים שלך</h2><div id="feed">${s.length?'<div class="spin"></div>':'<div class="empty">עדיין אין מנויים. חפשו ערוץ ולחצו "הרשמה" — הסרטונים החדשים שלו יופיעו כאן.</div>'}</div>
+    ${s.length?`<h2>ערוצים</h2><div class="chips">${s.map(c=>`<button data-ch="${c.id}">${esc(c.name)}</button>`).join('')}</div>`:''}
+    ${h.length?`<h2>היסטוריה <button id="clr" style="font-size:12px;padding:2px 10px">ניקוי</button></h2>${grid(h.slice(0,24))}`:''}`;
+  $('#clr')?.addEventListener('click',()=>{ store.set('hist',[]); store.set('pos',{}); home(); });
+  if (s.length){
+    try { const f = await api('/api/feed?ids='+s.map(x=>x.id).join(',')); $('#feed') && ($('#feed').innerHTML = grid(f,'אין סרטונים חדשים')); }
+    catch(e){ $('#feed') && ($('#feed').innerHTML = `<div class="empty">שגיאה בטעינה: ${esc(e.message)}</div>`); }
+  }
+}
+
+async function doSearch(q){
+  $('#q').value=q; document.title=q+' – TubeLite'; spinner();
+  try { const r = await api('/api/search?q='+encodeURIComponent(q)); app.innerHTML = grid(r,'לא נמצאו תוצאות'); }
+  catch(e){ app.innerHTML = `<div class="empty">שגיאה: ${esc(e.message)}</div>`; }
+}
+
+async function showChannel(id){
+  spinner();
+  try { const c = await api('/api/channel?id='+id); document.title=c.name;
+    app.innerHTML = `<h2 style="display:flex;gap:12px;align-items:center">${esc(c.name)} <button id="sb" class="${isSub(id)?'on':''}">${isSub(id)?'✓ רשום':'הרשמה'}</button></h2>${grid(c.videos,'אין סרטונים')}`;
+    $('#sb').onclick = () => { toggleSub(id,c.name); showChannel(id); };
+  } catch(e){ app.innerHTML = `<div class="empty">שגיאה: ${esc(e.message)}</div>`; }
+}
+
+// ---- player
+let V=null, A=$('#aud'), syncT=null, saveT=null, cur=null, skips=[];
+function stopPlayer(){ clearInterval(syncT); clearInterval(saveT); if(V&&cur&&V.currentTime) savePos(cur.id,V.currentTime,V.duration); A.pause(); A.removeAttribute('src'); V=null; }
+
+async function watch(id, tParam){
+  spinner();
+  let v;
+  try { v = await api('/api/video?id='+id); }
+  catch(e){ return embedFallback(id, tParam, e.message); }
+  cur=v; addHist(v); document.title=v.title;
+  const quality = store.get('q','auto');
+  const opts = [...v.hd.map(h=>`<option value="${h.height}">${h.height}p</option>`), v.progressive?`<option value="p">${v.progressiveHeight||360}p (מהיר)</option>`:''].join('');
+  app.innerHTML = `<div class="watch"><div>
+    <div class="player"><video id="vid" controls autoplay playsinline preload="auto" poster="https://i.ytimg.com/vi/${id}/maxresdefault.jpg"></video></div>
+    <div class="vt" dir="auto">${esc(v.title)}</div>
+    <div class="bar"><a class="meta" data-ch="${v.channelId}" style="font-weight:600;color:var(--txt);cursor:pointer">${esc(v.channel)}</a>
+      <button id="sb" class="${isSub(v.channelId)?'on':''}">${isSub(v.channelId)?'✓ רשום':'הרשמה'}</button>
+      <span class="meta">${fmtNum(v.views)} צפיות${v.likes?` · 👍 ${fmtNum(v.likes)}`:''}</span>
+      <span style="flex:1"></span>
+      <select id="qs" title="איכות"><option value="auto">איכות אוטומטית</option>${opts}</select>
+      <select id="sp" title="מהירות">${[.75,1,1.25,1.5,1.75,2].map(r=>`<option ${r==store.get('rate',1)?'selected':''} value="${r}">×${r}</option>`).join('')}</select>
+      <button id="cp" title="העתקת קישור">🔗</button>
+    </div>
+    ${v.chapters.length?`<div class="chap">${v.chapters.map(c=>`<button data-t="${c.t}"><span class="ltr">${fmtDur(c.t)}</span> ${esc(c.title)}</button>`).join('')}</div>`:''}
+    <div class="desc" id="desc" dir="auto">${esc(v.description)}</div>
+  </div><div class="side"><h2 style="margin-top:0">עוד מהערוץ</h2><div id="more"><div class="spin"></div></div></div></div>`;
+
+  V = $('#vid'); $('#qs').value = quality;
+  V.playbackRate = A.playbackRate = store.get('rate',1);
+  const start = tParam || pos()[id]?.t || 0;
+  setSource(quality, start);
+
+  $('#qs').onchange = e => { store.set('q', e.target.value); setSource(e.target.value, V.currentTime); };
+  $('#sp').onchange = e => { const r=+e.target.value; store.set('rate',r); V.playbackRate=A.playbackRate=r; };
+  $('#sb').onclick = () => { toggleSub(v.channelId, v.channel); const b=$('#sb'); b.classList.toggle('on',isSub(v.channelId)); b.textContent=isSub(v.channelId)?'✓ רשום':'הרשמה'; };
+  $('#cp').onclick = () => { navigator.clipboard?.writeText(`https://youtu.be/${id}?t=${V.currentTime|0}`); toast('הקישור הועתק'); };
+  $('#desc').onclick = e => e.currentTarget.classList.toggle('open');
+  document.querySelectorAll('.chap [data-t]').forEach(b => b.onclick = () => { V.currentTime = +b.dataset.t; V.play(); });
+  saveT = setInterval(()=>V&&savePos(id,V.currentTime,V.duration), 5000);
+  V.addEventListener('ended', ()=>savePos(id,0,1));
+
+  // SponsorBlock: skip sponsor/self-promo segments inside videos (community data)
+  skips=[]; fetch(`https://sponsor.ajay.app/api/skipSegments?videoID=${id}&categories=["sponsor","selfpromo","interaction"]`)
+    .then(r=>r.ok?r.json():[]).then(s=>skips=s.map(x=>x.segment)).catch(()=>{});
+  V.addEventListener('timeupdate', ()=>{ for(const [a,b] of skips) if(V.currentTime>=a && V.currentTime<b-0.5){ V.currentTime=b; toast('דילוג על קטע ממומן'); } });
+
+  api('/api/channel?id='+v.channelId).then(c=>{ const m=$('#more'); if(m) m.innerHTML=c.videos.filter(x=>x.id!==id).slice(0,14).map(card).join(''); })
+    .catch(()=>{ const m=$('#more'); if(m) m.innerHTML=''; });
+}
+
+function setSource(q, t){
+  const v=cur; clearInterval(syncT); A.pause();
+  let hd=null;
+  if (q==='auto') hd = (v.audio && v.hd.find(h=>h.height<=(innerWidth<800?720:1080))) || null;
+  else if (q!=='p') hd = v.audio && v.hd.find(h=>String(h.height)===q);
+  if (!hd && !v.progressive) hd = v.audio && v.hd[v.hd.length-1];
+  if (!hd && !v.progressive) return embedFallback(v.id, t, 'לא נמצא זרם מתאים');
+  V.onerror = () => { if (hd) { toast('עובר לאיכות בסיסית'); hd=null; return setSource('p', V.currentTime); } embedFallback(v.id, V.currentTime, 'הנגן לא הצליח לטעון'); };
+  if (hd){
+    // HD: separate video + audio streams kept in sync
+    V.src=hd.url; A.src=v.audio; A.volume=V.volume; A.muted=V.muted;
+    const sync = () => { if(!V) return; if(Math.abs(A.currentTime-V.currentTime)>0.25) A.currentTime=V.currentTime; };
+    V.onplay=()=>{ sync(); A.play().catch(()=>{}); }; V.onpause=()=>A.pause(); V.onwaiting=()=>A.pause();
+    V.onplaying=()=>{ sync(); A.play().catch(()=>{}); }; V.onseeking=()=>{ A.currentTime=V.currentTime; };
+    V.onratechange=()=>A.playbackRate=V.playbackRate;
+    V.onvolumechange=()=>{ A.volume=V.volume; A.muted=V.muted; };  // video-only stream has no sound of its own
+    syncT=setInterval(()=>{ if(V && !V.paused) sync(); }, 1000);
+  } else {
+    V.src=v.progressive;
+    V.onplay=V.onpause=V.onwaiting=V.onplaying=V.onseeking=V.onratechange=V.onvolumechange=null;
+  }
+  V.currentTime=t||0; V.play().catch(()=>{});
+}
+
+function embedFallback(id, t, why){
+  app.innerHTML = `<div class="player"><iframe referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen
+     src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&start=${t|0}"></iframe></div>
+     <div class="note">לא הצלחנו לקבל זרם ישיר (${esc(why)}). מוצג נגן גיבוי — ייתכן שיופיעו בו פרסומות. אם זה חוזר, הריצו <span class="ltr">update</span> (ראו README).</div>`;
+}
+
+// keyboard: space/k play, ←/→ 5s, j/l 10s, f fullscreen, m mute
+document.addEventListener('keydown', e => {
+  if (!V || e.target.matches('input,select,textarea')) return;
+  const k=e.key.toLowerCase();
+  if (k===' '||k==='k'){ e.preventDefault(); V.paused?V.play():V.pause(); }
+  else if (k==='arrowright') V.currentTime+=5; else if (k==='arrowleft') V.currentTime-=5;
+  else if (k==='l') V.currentTime+=10; else if (k==='j') V.currentTime-=10;
+  else if (k==='f') document.fullscreenElement?document.exitFullscreen():V.requestFullscreen();
+  else if (k==='m') V.muted=!V.muted;
+});
+window.addEventListener('pagehide', ()=>{ if(V&&cur) savePos(cur.id,V.currentTime,V.duration); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+route();
+</script>
+</body>
+</html>
