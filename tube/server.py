@@ -183,8 +183,18 @@ def lan_ip():
         return "127.0.0.1"
 
 if __name__ == "__main__":
-    srv = ThreadingHTTPServer((HOST, PORT), H)
+    srv = None
+    for port in range(PORT, PORT + 10):      # if the port is busy, try the next one
+        try:
+            srv = ThreadingHTTPServer((HOST, port), H); PORT = port; break
+        except OSError:
+            continue
+    if not srv:
+        sys.exit(f"Ports {PORT}-{PORT+9} are all busy. Close other copies of TubeLite and try again.")
+    if os.environ.get("NO_BROWSER") != "1":    # open the browser only once the server is ready
+        import webbrowser
+        threading.Timer(0.8, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
     print(f"TubeLite is running:\n  on this computer: http://localhost:{PORT}\n"
-          f"  on your phone (same Wi-Fi): http://{lan_ip()}:{PORT}\nPress Ctrl+C to stop.")
+          f"  on your phone (same Wi-Fi): http://{lan_ip()}:{PORT}\nPress Ctrl+C to stop.", flush=True)
     try: srv.serve_forever()
     except KeyboardInterrupt: pass
